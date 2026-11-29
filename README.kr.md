@@ -1,9 +1,9 @@
 # Salix, BFT Leaderless Majority Quorum Constant Round Consensus
 
 ## Salix란?
-기존 BFT 합의에서, 절반 이상 쿼럼만으로 상수 라운드 내에 합의에 도달할 수 있게 해주는 프로토콜.
+기존 BFT 합의에서, 중앙화된 리더의 미존재와 절반 이상 쿼럼만으로 상수 라운드 내에 합의에 도달할 수 있게 해주는 프로토콜.
 
-특징으론, 기존의 View-Change 방식은 Leader의 중앙화된 Write 분산의 어려움을 해결하기 위한 leaderless 기반의 합의, 디지털 서명을 사용하여 정상 노드가 오랄 메시지의 하한인 2f+1개 미만인 f+1개 초과 조건만으로 합의 도달 가능, 기존 비슷한 연구들은 Fallback으로 Dolev-Strong 기반의 것을 사용하여 높은 통신 복잡도를 가졌지만 이는 항상 상수 라운드에 Fallback이 없는 형태라 최악시 상대적으로 가벼움.
+특징으론, 기존의 View-Change 방식은 Leader의 중앙화된 Write 분산의 어려움을 해결하기 위한 leaderless 기반의 합의, 디지털 서명을 사용하여 정상 노드가 오랄/부분동기 메시지의 하한인 2f+1개 미만인 f+1개 초과 조건만으로 합의 도달 가능, 기존 비슷한 연구들은 Fallback으로 Dolev-Strong 기반의 것을 사용하여 높은 통신 복잡도를 가졌지만 이는 항상 상수 라운드에 Fallback이 없는 형태라 최악시 상대적으로 가벼움.
 
 ## 가정
 - 동기식 가정을 사용 한다. GST 이전에는 합의 완료를 보장 할 순 없다.
@@ -15,6 +15,7 @@
 - Fail Recovery는 보장되지 않으나 구현체 단에서 추가할 수 있다.
 - Hash Conflict는 가정하지 않는다.
 - 로그는 Append-only가 아닌 Insertable하다 가정한다.
+- 클라이언트는 모든 노드와 통신 할 수 있다.
 
 ## 보장 성질
 Salix는 다음 성질을 보장한다.
@@ -25,10 +26,11 @@ Salix는 다음 성질을 보장한다.
 ## 자료 구조 정의
 다음은 합의에 필요한 자료 구조를 정의한다.
 ```
-ProposeId: H(clientSignature, clientRequest, requestId)
+ProposeId: H(RequestId, ClientId, ClientSignature, RequestBody)
 
-ClientRequest {
+Proposal {
     ProposeId
+
     RequestId
     ClientId
     ClientSignature
@@ -36,13 +38,14 @@ ClientRequest {
 }
 
 Request {
-    ClientRequest
+    Proposal
 
-    Sequence 
-    ProposerSignature
+    Sequence
+    Valid
 }
 
 CommitCert {
+    valid
     Request
     Threshold [{
         NodeId
@@ -79,25 +82,20 @@ on sent(data)
 
 
 ## 합의 명세
-### Fetch
-> Fetch() -> (latestCC)
-
-합의나 Read전에 Sequence 일치를 위한 단이다. GST 이전에는, 뒤에 나오는것에 따라 Sequence가 일정 시간동안 갈라 질 수 있다. 이 단은 이를 완화하기 위한 단이다. Fetch를 하면, 모든 노드는 가장 최근의 CC를 반환한다. 이를 통해 nextSequence등을 알 수 있다. 제 1종 전파를 사용하며 이는 합의의 시작으로 보지 않는다.
-
 ### Propose
-> Propose(request) -> ()
+> Propose(proposal) -> ()
 
-Propose는 합의의 시작점이다. 클라이언트는 임의의 노드를 Proposer로 선정후, Proposer가 추가로 감쌀 부분외 데이터를 채워서 제공을 한다. Proposer은 이의 정당성을 검증후 Sequence 삽입후 client request기반으로 request 생성 후, 모든 노드들에게 제 1종 전파를 수행한다.
+Propose는 합의의 시작점이다. 클라이언트는 모든 노드에게 요청을 전달한다. 합의의 시작은, 이 단에서 클라이언트가 1개 이상의 정직 노드에게 요청을 전달했다로 정의된다. 클라이언트는 제 1종 전파로 해당 요청을 전달한다.
 
 ### Prepare
-> Prepare(request) -> (request)
+> Prepare(proposal, latestCC) -> (clientRequest, latestCC)
 
-Proposer가 비잔틴이면, 모든 정직 노드가 Propose를 듣지 못 할 수도 있다. 비잔틴 노드가 Equivocation을 행하거나 Silent를 대비하기 위한 단이다. Propose를 받은 노드는 Prepare을 수행하며 제 2종 전파를 모든 노드들에게 수행한다. 제 2종 전파의 정의에 의해, 한번 전파한 요청은 다시 전파하지 않는다.
+Client가 비잔틴이면, 모든 정직 노드가 Propose를 듣지 못 할 수도 있다. 비잔틴 노드가 Equivocation을 행하거나 Silent를 대비하기 위한 단이다. Propose를 받은 노드는 Prepare을 수행하며 제 2종 전파를 모든 노드들에게 수행한다. 제 2종 전파의 정의에 의해, 한번 전파한 요청은 다시 전파하지 않는다. 또 이 단에서 최신 CC를 들어 최신 Sequence를 제공 받는다. 이 단 시작전에 정직 노드는 현재 Sequence를 기록한다.이 단 이후 병렬적으로 실행되는 다른 합의로 인한 Sequence 증가가 이루어지더라도, 기록된 Sequence에는 영향을 못 준다. 만약 자신이 이전에 공유한 CC보다 최신 CC를 Prepare도중 받으면, 이는 다른 요청이기에 재전파 가능하다.
 
 ### Vote
-> Vote(requet, signature) -> (request, signature)
+> Vote(requet, valid, signature) -> (request, signature)
 
-이 값은 서명 집합을 형성하기 위한 단계이다. 이때, 노드는 요청에 대한 Validate 요청을 수행한다. 이 Validate 검증은, Seq가 자신의 SM과 일치 하는지, ProposeId가 올바른지, 이미 왔던 동일한 요청인지등을 검증한 후, 옳을 시 서명 집합에 기여할 자신의 서명을 만든다. 서명 집합에는 f+1개의 노드의 서명이 필요하며, 일치하는 CC란, 서명에 기여한 노드에는 상관 없이 request가 일치하면 같은 CC로 치부한다.
+이 값은 서명 집합을 형성하기 위한 단계이다. 클라이언트 요청을 자신이 검증한 후, Sequence와 Valid 여부를 검토후, 다른 노드들한테 전파한다. 요청을 받은 노드는 자신의 Sequence와 Valid가 일치하면 이를 위한 서명을 생성한다. 
 
 ### Commit
 
@@ -109,18 +107,18 @@ Proposer가 비잔틴이면, 모든 정직 노드가 Propose를 듣지 못 할 �
 이는 로컬로 실행되며, 같은 응답을 지지하는 f+1개의 응답이 오면, 다음 페이즈로 넘어간다. 이전 페이즈에 대한 요청은 바뀌지 않으며 자신이 응답했던 값을 보내주며, 자신이 현재 위치한 페이즈의 미래의 페이즈에 대한 요청은 retry응답을 준다. 이는 어느 주장도 아니며 이 응답을 받은 정상 노드는 추후 구현체 정책에 따라 재요청 처리를 한다. 
 
 ### Sequence 규칙
-Sequence는 기본적으로, 대소 비교를 하나, 프로토콜 상에서는 같은 시퀀스에 여러 합의가 해당될 수 있으며, 이는 의도된 사항이다. 프로토콜 가정에 따라, 합의가 클라이언트의 요청 순서는 항상 반영하지 않으며, 여기서의 자세한 조건은, 어떤 합의가 끝나기 전에 동시에 요청된것에 한한것이다. 그럼에도 불구하고, 합의는 Agreement를 보장해야하므로, proposeId를 해시하여 대소비교를 통하여 순서를 정한다. Proposal의 Sequence는 현재 Sequence 보다 낮을 수 있다. 이 경우, 자신이 당시 합의 시작 전 Sequence를 기준으로 해서 아래 정리에 의해 현재 Sequence $\pm 1$ 안에 요청의 Sequence가 존재하면 Valid 처리 해준다. 아래 보조정리에 의하면 정직한 제안의 순서가 현재 시퀀스보다 높을 순 없다. Sequence 증가에서 같은 Sequence에 대한 합의가 2개 이상이면, 오직 한번만 증가시킨다. 
+Sequence는 기본적으로, 대소 비교를 하나, 프로토콜 상에서는 같은 시퀀스에 여러 합의가 해당될 수 있으며, 이는 의도된 사항이다. 프로토콜 가정에 따라, 합의가 클라이언트의 요청 순서는 항상 반영하지 않으며, 여기서의 자세한 조건은, 어떤 합의가 끝나기 전에 동시에 요청된것에 한한것이다. 그럼에도 불구하고, 합의는 Agreement를 보장해야하므로, proposeId를 해시하여 대소비교를 통하여 순서를 정한다. 같은 Sequence의 CC는 최대 1번 Sequence를 증가시킬 수 있다.
 
 ### Valid 검증
 노드는 어떤 Proposal을 받았다면, 이에 대하여 Valid 검증을 한다. Valid 검증이란, ProposeId 해시 검증, Phase 검증, 서명 검증등을 수행한다. 추가 명시된 경우는 이도 실행한다. Validation은 No-op Action이기에, 정직노드라면 항상 같은 결과값을 받는다. 해시 충돌이나 ID값 충돌등은 가정하지 않는다.
 
 ### ProposeId와 RequestId
-한 ProposeId는 오직 하나의 Request에만 해당한다. ProposeId의 앞서 정의된 정의에 따르면, Request와 SignatureId와 RequestId를 해시한 값이므로, Valid 계산 시점에서, 이가 맞는지 확인한다. RequestId는 같은 요청을 구현체상 두번 해야하는경우를 대비해, 이를 허용하기 위한 수단이다. 같은 요청을 requestId만 바꿔 반복 요청하는 경우 및 DDOS등의 예외는, 합의 프로토콜에서 Byzantine Action으로 보지 않고, 이에 대한 대책은 Impl단에서의 제한을 요구한다.
+한 ProposeId는 오직 하나의 Request에만 해당한다. ProposeId의 앞서 정의된 정의에 따르면, 자기 자신을 제외한 제안값을 해시한 값이므로, Valid 계산 시점에서, 이가 맞는지 확인한다. RequestId는 같은 요청을 구현체상 두번 해야하는경우를 대비해, 이를 허용하기 위한 수단이다. 같은 요청을 requestId만 바꿔 반복 요청하는 경우 및 DDOS등의 예외는, 합의 프로토콜에서 Byzantine Action으로 보지 않고, 이에 대한 대책은 Impl단에서의 제한을 요구한다.
 
 
 ## Demonstration
 ### Assumptions
-이 단락은 프로토콜의 Liveness와 Safety를 증명하기 위해 필요한 가정과 보장할 것을 명시하는 단이다. 이 프로토콜은 Liveness와 Safety를 보장하며, 이의 수학적 성질은 다음과 같다. 
+이 단락은 프로토콜의 Liveness와 Safety를 증명하기 위해 필요한 가정과 보장할 것을 명시하는 단이다. 이 프로토콜은 Liveness, Agreement와 Validity를 보장하며, 이의 수학적 성질은 다음과 같다. 
 
 | | |
 |---|---|
@@ -133,11 +131,15 @@ Sequence는 기본적으로, 대소 비교를 하나, 프로토콜 상에서는 
 
 - Liveness
 
-    $\forall i \in H, \forall r \in R_{valid} : Propose(r) \Rightarrow \Diamond Decided_i(r)$
+    $\forall i \in H, \forall r \in R_{valid} : Request(r) \Rightarrow \Diamond Decided_i(r)$
 
-- Safety
+- Agreement
 
     $\forall i, j \in H, \forall r \in R_{valid} : Decision_i(r) = Decision_j(r)$
+
+- Validity
+
+    $\forall i \in H, \forall r \in R_{valid} : Valid_i(r) \Rightarrow Decide_i(r)$
 
 ### Lemma A. 제 2종 전파의 성질
 > $\forall i, j \in HonestNodes, \forall k \in All Nodes, \forall r \in Request : T2Broadcast_k(r) \land Observed_i(r) \Rightarrow Observed_j(r) $
@@ -146,6 +148,7 @@ Sequence는 기본적으로, 대소 비교를 하나, 프로토콜 상에서는 
 
 증명:  
 정직 노드가 제 2종 관측에 해당되는 값을 확인하면, 규칙에 의해 제 1종 전파를 수행하고, 제 1종 전파의 정의에 의해 모든 노드한테 전파되고 관측 가능하게 된다. $\blacksquare$
+
 
 이를 통해, Prepare을 통하면, 어느 노드라도 Prepare을 정직 노드 적어도 하나한테 보냈다면, 모든 정직 노드가 Prepare단에서 요청의 존재를 알 수 있고, Commit단에서, 이를 발견한 정직 노드가 최소 하나라도 있다면, 모든 노드가 이 CC를 알 수 있다.
 
@@ -160,7 +163,6 @@ Lemma A에 따르면, 어느 노드더라도, 제 2종 전파를 통해 적어�
 $$
 \begin{aligned}
 q &\leq n - f - 1 \\
-q + f + 1 &\leq n \\
 \therefore n &> q + f \\
 \iff n &> 2f + 1 \quad (\because n, q, f \in \mathbb{N})
 \end{aligned}
@@ -168,53 +170,48 @@ $$
 
 다음이 성립한다. 프로토콜 내에서, Quorum이 유의미하게 쓰이는 부분은, Phase 전환, Prepare, Vote, Commit, CC Threshold 갯수 부분이다. 앞 4개는 이를 이용해 증명 가능하고, 마지막 경우는 $q > f$ 가 항상 성립하므로 된다. $\blacksquare$
 
-추가로, 이 프로토콜은 제 2 전파의 특성 때문에, 일반적으로 고려되는 쿼럼 교집합을 생각하지 않아도 된다.
+### Lemma C. Sequence 증가의 병렬적 증가 불가성
+> $\forall s : end(C_s) < start(C_{s+1})$
 
-### Lemma C. Seqence의 일치까지의 시간 상한
-> $\forall i, j \in H, \exists \tau \in [0, t + e] : Seq_i(\tau) = Seq_j(\tau)$
-
-모든 정직 노드는 동기 가정 t와 하드웨어 오차 e의 합 안에 시퀀스가 일치된다. 
+어떤 합의가 선행되어야하는 다른 합의는 어떤 합의의 실행이 실행에 필수 조건이다. 즉, Sequence를 증가시키는 합의는 병렬적으로 진행 불가능 하다.
 
 증명:  
-Commit은 첫 정직노드가 발견하고 적용한 시각을 0이라 하자. 프로토콜 규칙에 따라 이 노드는 값을 검토 후 적용한 직후 검토후 바로 모든 노드들에게 전송하기에 모든 노드들한테 이가 전파된다. 동기 가정에 의해 전달까지 최대 $t$가 걸리며 SM 적용을 고려한 오차 $e$가 존재할때, 정직 노드 중에서 가장 처음 발견한 노드가 자신의 SM에 적용 시점부터 가장 늦은 정직 노드의 SM 적용까지 최대 $t+e$ 가 걸린다. $\blacksquare$
+Sequence의 증가는 합의의 종료 시점인 CC 획득후에 발생하고, 프로토콜 정의에 의해 같은 Sequence의 합의중 오직 한 요청만 Sequence를 증가시킬 수 있다. $C_s$와 $C_{s+1}$이 병렬적으로 실행되는것이 된다 생각해보면, $C_s$가 확정되어야 $C_{s+1}$가 합의 될 수 있다. 그러므로 합의는 순차적이며 병렬적 합의가 불가능하다. $\blacksquare$
 
-### Lemma D. 낙관적 범위의 Seq에 대한 안정성 증명
-> $\forall i, j \in H, \forall r \in R_{valid} : ValidSeq_i(r) = ValidSeq_j(r)$
+### Lemma D. 정직 노드간 Prepare후 Sequence 일치
+> $\text{After Prepare}, \forall i, j \in H : Seq(i) = Seq(j)$
 
-정직한 모든 노드들은 어떤 정직한 요청의 순서에 대한 유효 여부를 같게 판별한다.
+Prepare후 모든 정직 노드의 순서는 일치한다.
 
 증명:  
-프로토콜에 따르면, Valid 함수중 순서 파트와 이의 판별 여부는 다음과 같이 정의 할 수 있다. r은 요청의 Sequence를, l은 현재 시점의 Sequence를 따른다.
-$$
-ValidSeq(r, l)=
-\begin{cases}
-true & l-1 \leq r \leq l+1 \\
-false & otherwise
-\end{cases}
-$$
+Prepare시 모든 노드들은 자신의 현재 상태를 서로에게 전파를 한다. 그 후, 자신보다 높은 Sequence의 CC가 발견될 시, 이를 자신의 Sequence로 한다. 가장 높은 시퀀스를 가진 노드중 하나를 $n \in N$이라 하면, $n \in H$일때는, 제 1종 전파의 특성 때문에 가장 높은 Sequence를 모든 노드가 알게 된다. 만약 $n \in F$일때, n은 일부에게 Silent하거나 Equivocate를 할 수 있다. 모든 정직 노드의 Sequence 일치를 얻으지 못하게 하려면, $1 \leq i < |H|-|F|$만큼의 노드만이 진실된 최대 Sequence를 알아야 하는데, 그러면 1개 이상의 정직 노드가 무조건적으로 암으로 Lemma A에 의해 모든 노드에게 전파가 된다. 정직 노드는 Prepare에서 공유된것중 가장 큰 Sequence만을 해당 합의의 Sequence로 보기에, 앞에 의하여 모든 정직 노드는 같은 최대 Sequence를 보기에 모든 노드들이 Prepare후 보는 최대 Sequence는 일치한다. $\blacksquare$
 
-이 함수는 Proposal이 처음 제안될 당시의 Seq, Lemma C에 의해 현재로부터 가장 최신 CC를 받아올 시각인 현재 시각의 $t+e$ 이후에 관측한 Sequence 사이에 요청 $r$의 Sequence가 있으면 유효하다 판별한다. 이의 Agreement 성질을 검증하기 위해 필요한 기초 성질을 정리하고 가능한 케이스를 나누어보자.
+### Lemma E. Hash기반 ProposeID의 성질
+> $\forall i, j \in R_{valid} : ProposeId_i = Propose_j$
 
-- Basic Properties
-    1. Lemma C에 의해 동기 가정 $t$와 오차 $e$ 이내에 항상 CC가 전달되어 Sequence가 일치하게 된다.
-    2. Fetch단에 의해서 Request의 과거에 대한 오차는 최대 $t$이다.
-    3. 요청 $r$을 가장 처음 받은 노드부터 가장 값을 늦게 받는 노드의 관측 시간 차이는 최대 $Propose+Prepare$인 $3t$이다.
-    4. Sequence가 늘어나고 그 이후 생성된 요청이 합의 되어야 Sequence가 다시 증가하기에, Sequence가 증가하는 합의는 병렬적으로 처리 될 수 없으며 이를 통해 Sequence는 최소 합의 전체가 마무리되는 $t+2t+2t+2t = 7t$ 이후 Sequence가 증가 할 수 있다.
-    
+같은 ProposeId의 Request는 모두 동일하다.
 
-1. Case I : $R_{Seq}<local$
+증명:  
+ProposeId의 값은 Proposal과 멱등성을 위한 RequestId의 Hash값으로 정의된다. Hash의 특성상 입력값이 달라지면 결과값도 달라지기에, ProposeId가 같으면 Request도 같아진다. $\blacksquare$   
 
-    로컬이 요청의 순서보다 클 경우, 이는 현재 시점에서 Sequence의 증가를 알 수 있다. 자신이 받은 시점이 최악이라 보면, 최초로 발견한 노드에 비해 P3에 의해 최대 $3t$가 차이 날 수 있다. 이를 대비해, 최초 발견 $3t$ 이전 시점까지의 로컬 상태를 검토해야하는데, Sequence 증가 합의는 P4에 따라 병렬적으로 진행 될 수 없다. 그러므로, 이 경우 Sequence는 최대 -1만 차이 날 수 있다. 
+### Theorem I. Agreement
+> $\forall i, j \in H, \forall r \in R_{valid} : Decision_i(r) = Decision_j(r)$
 
-2. Case II : $R_{Seq}=local$
+증명:  
+Lemma A를 이용하면, 어떤 값을 Commit하면, 이는 프로토콜에 따라 제 2전파를 사용하므로, 모든 노드가 이 존재를 알게 된다. CC가 Valid하면 이를 수락하는데, CC 검증 함수는 오직 서명의 갯수와 검증울 하는 결정론적 함수로만 이루어지기에, 모든 정직 노드가 같은 결과를 낼 수 있게 된다.  $\blacksquare$
 
-    이 경우는 가장 이상적인 경우이다. 이 경우 이를 수락한다.
+### Theorem II. Liveness
+> $\forall i \in H, \forall r \in R_{valid} : Request(r) \Rightarrow \Diamond Decided_i(r)$
 
-3. Case III : $R_{Seq}>local$
+증명:  
+Client가 Propose시 모든 정직 노드는 알게 된다. Lemma B에 의해 f+2개 이상의 노드가 정직값을 안다면 다음 페이즈를 넘어갈 수 있다. Prepare은 진행이 가능하며, Vote의 경우, 같이 f+2개의 정직 노드가 있고, Lemma D에 의해 같은 Sequence를 주장하므로 페이즈 규칙에 의해 동일 주장의 f+1개의 노드가 존재하므로 다음 페이지로 진입 가능하고 Commit단에선 단순 제 2종 전파이므로 다음 페이지 진입, 즉 종료가 가능하다. 그리고, 이는 모두 동기를 가정하므로 유한한 시간 내에 전파가 되며 페이즈 규칙에 의해 각 노드는 페이즈를 순차적으로 병렬적이지 않게 처리한다. 그러므로, Client가 Propose시 모든 정직노드는 이를 알게되며 이에 대한 CC를 생성하고 클라이언트한테 전달 할 수 있다. $\blacksquare$
+<!-- 
+### Theorem III. Validity
+> $\forall i \in H, \forall r \in R_{valid} : Valid_i(r) \Rightarrow Decide_i(r)$
 
-    요청이 현재 로컬보다 켤 경우, P4에 의해 Sequence 증가 합의는 병렬적으로 진행 될 수 없다. Lemma C에 의해 CC 전파 및 Sequence 동기화까지 최대 $t+e$가 걸린다. P4에 의해 Sequence가 증가하기까지 최소 $7t$만큼 걸리므로, 일반적으로 $e<6t$ 이기에 오직 +1만큼만 Sequence 차이가 날 수 있다.
+증명:  
+Valid 함수는 Sequence 검증 외에는 모든 노드에서  -->
 
-그러므로, 앞의 케이스에 따라 정직한 요청의 Sequence는 최대 현재 Sequence $\pm 1$ 안에 있다. 이에 따라, 앞의 $ValidSeq(r, l)$ 는 모든 정직한 요청에 대하여 모든 정직한 노드는 같은 결론을 도출한다. $\blacksquare$
 
 ## 참고 문헌
 - Dolev-Strong : Fallback으로 자주 쓰이는 기존 Dolev-Strong Protocol의 관측값이 거의 $O(n^3)$꼴로 늘어나는것을 문제

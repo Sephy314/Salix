@@ -1,34 +1,36 @@
 # Salix, BFT Leaderless Majority Quorum Constant Round Consensus
 
 ## What is Salix?
-A protocol that enables reaching consensus within a constant number of rounds using only a majority quorum in BFT consensus.
+A protocol that enables consensus to be reached within a constant number of rounds using only a majority quorum, without a centralised leader, in existing BFT consensus systems.
 
-Its key features include: a leaderless consensus architecture designed to solve the centralized write-distribution bottleneck of traditional View-Change mechanisms; the use of digital signatures to reach consensus with a condition of more than $f+1$ honest nodes, which is below the oral-message lower bound of $2f+1$; and a design that always operates in a constant number of rounds without a fallback, making it relatively lightweight in the worst case compared to similar existing studies that rely on Dolev-Strong-based fallbacks with high communication complexity.
+Its characteristics include leaderless consensus designed to address the difficulty of centralised write distribution in existing View-Change approaches; using digital signatures, consensus can be reached with more than f+1 but fewer than 2f+1 normal nodes, which is the lower bound for oral messages / partial synchrony; and, whereas similar existing research uses a Dolev-Strong-based fallback, resulting in high communication complexity, this protocol always operates in a constant number of rounds without a fallback, making its worst case relatively lightweight.
 
 ## Assumptions
-- A synchronous network model is assumed. Consensus completion cannot be guaranteed before GST.
-- $n > 2f + 1$ is assumed. The Quorum size is $f + 1$.
-- Clients can also be Byzantine.
-- Byzantine behaviors include crash, collusion, silence, equivocation, forged requests, and replay attacks.
-- Public keys are mutually verifiable, and unforgeable digital signatures are used.
+- A synchronous assumption is used. Consensus completion cannot be guaranteed before GST.
+- We assume n > 2f+1. The quorum is f+1.
+- Clients may also be Byzantine.
+- Byzantine behaviours include crashes, collusion, silence, equivocation, false requests, replay, and so on.
+- Digital signatures are used, with publicly verifiable public keys and signatures that cannot be forged.
 - The arrival order of client requests is not guaranteed.
-- Fail recovery is not guaranteed, though it can be added at the implementation layer.
-- Hash collisions are assumed not to occur.
-- The log is assumed to be insertable rather than strictly append-only.
+- Fail Recovery is not guaranteed, but may be added at the implementation level.
+- Hash Conflict is not assumed.
+- The log is assumed to be Insertable rather than Append-only.
+- Clients can communicate with all nodes.
 
 ## Guaranteed Properties
-Salix guarantees the following properties:
-1. **Agreement:** All honest nodes observe an honest proposal and eventually apply it to their own State Machine.
-2. **Liveness:** Even under Byzantine influence, consensus is unaffected and terminates within a finite amount of time.
-3. **Validity:** Byzantine actors cannot cause an invalid value to be committed.
+Salix guarantees the following properties.
+1. Agreement: Every honest node that observes an honest proposal eventually applies it to its own State Machine.
+2. Liveness: Consensus is not affected even if Byzantine nodes exert influence, and consensus terminates within a finite amount of time.
+3. Validity: Byzantine nodes cannot commit an invalid value.
 
 ## Data Structure Definitions
-The following defines the data structures required for consensus.
+The following data structures required for consensus are defined.
 ```
-ProposeId: H(clientSignature, clientRequest, requestId)
+ProposeId: H(RequestId, ClientId, ClientSignature, RequestBody)
 
-ClientRequest {
+Proposal {
     ProposeId
+
     RequestId
     ClientId
     ClientSignature
@@ -36,191 +38,189 @@ ClientRequest {
 }
 
 Request {
-    ClientRequest
+    Proposal
 
-    Sequence 
-    ProposerSignature
+    Sequence
+    Valid
 }
 
 CommitCert {
+    valid
     Request
     Threshold [{
         NodeId
         NodeSignature
     }, ...]
 }
-```
-Note: This is pseudo-code provided for illustrative purposes only.
 
-## Broadcast Mechanisms
+```
+Note that this is Pseudocode intended only to aid understanding.
+
+## Propagation Method Definitions
 Salix uses two communication methods.
 
-### Type 1 Broadcast
+### Type 1 Propagation
 ```
 on Type1Broadcast(data)
     for i in all nodes
         i.send(data)
 ```
-This is a method of sending to all nodes. If the round-trip communication time is $t$, it takes time $t$ to receive a response.
-It is a broadcast method in which a single node propagates data to all other nodes except itself. When an honest node performs a Type 1 Broadcast, all nodes become aware of the existence of this broadcast.
+This is a method of sending to all nodes.
+If the round-trip communication time is t, it takes t time for a response.
+It is a propagation method in which one node propagates to all other nodes except itself. If an honest node performs Type 1 propagation, all nodes become aware of the existence of this propagation.
 
-### Type 2 Broadcast
+### Type 2 Propagation
 ```
 on Type2Broadcast(data)
     if broadcasted(data)
         return
-    
+
     Type1Broadcast(data)
 
 on sent(data)
-    Type2Broadcast(data)
+    Type2BroadCast(data)
 ```
-This is a broadcast method in which all nodes propagate data to all other nodes. Upon receiving a broadcast, every node performs a Type 1 Broadcast if it has not already broadcast the data. As long as there is at least one honest node, all nodes will hear this broadcast via Type 1 Broadcast. If the round-trip communication time is $t$, this takes a total time of $2t$.
+This is a propagation method in which all nodes propagate to every other node. Every node receives the propagation and, if it has not propagated it itself, performs Type 1 propagation. If at least one honest node exists, all nodes will hear this propagation through Type 1 propagation. If the round-trip communication time is t, the total time is 2t.
 
 ## Consensus Specification
 
-### Fetch
-> `Fetch() -> (latestCC)`
-
-This is a stage for synchronizing the Sequence before consensus or a Read operation. Before GST, the Sequence may diverge for a certain period of time due to the mechanisms described below. This stage is intended to mitigate that divergence. When Fetch is invoked, every node returns its most recent CC. Through this, `nextSequence` and similar information can be determined. It uses Type 1 Broadcast and is not considered the start of consensus.
-
 ### Propose
-> `Propose(request) -> ()`
+> Propose(proposal) -> ()
 
-Propose is the starting point of consensus. A client selects an arbitrary node as the Proposer and provides the data excluding the fields to be wrapped by the Proposer. After verifying the validity of the data, the Proposer inserts the Sequence, constructs a `Request` based on the `ClientRequest`, and performs a Type 1 Broadcast to all nodes.
+Propose is the starting point of consensus. The client delivers the request to all nodes. The start of consensus is defined as the client having delivered the request to one or more honest nodes. The client delivers this request using Type 1 propagation.
 
 ### Prepare
-> `Prepare(request) -> (request)`
+> Prepare(proposal, latestCC) -> (clientRequest, latestCC)
 
-If the Proposer is Byzantine, not all honest nodes may hear the Propose message. This stage guards against a Byzantine node performing equivocation or remaining silent. A node that receives a Propose executes Prepare and performs a Type 2 Broadcast to all nodes. By the definition of Type 2 Broadcast, a request that has already been broadcast is not broadcast again.
+If the client is Byzantine, not all honest nodes may hear Propose. This phase is intended to handle Byzantine nodes performing Equivocation or Silent behaviour. A node that receives Propose performs Prepare and executes Type 2 propagation to all nodes. By the definition of Type 2 propagation, a request that has already been propagated is not propagated again. In this phase, the latest CC is also obtained to provide the latest Sequence. Before this phase begins, an honest node records its current Sequence. Even if the Sequence increases due to another consensus running in parallel after this phase, the recorded Sequence is unaffected. If a node receives a newer CC during Prepare than the CC it previously shared, it may propagate it again because it belongs to a different request.
 
 ### Vote
-> `Vote(request, signature) -> (request, signature)`
+> Vote(requet, valid, signature) -> (request, signature)
 
-This stage is for forming a signature set. Here, the node performs validation on the request. This validation checks whether the Sequence matches its own State Machine (SM), whether the `ProposeId` is valid, whether the same request has already been received, etc. If valid, the node creates its own signature to contribute to the signature set. The signature set requires signatures from $f+1$ nodes, and matching CCs are treated as the same CC as long as the `Request` matches, regardless of which specific nodes contributed the signatures.
+This phase forms the signature set. After validating the client request, the node checks the Sequence and Valid status, then propagates it to the other nodes. A node receiving the request generates a signature for it if its own Sequence and Valid status match.
 
 ### Commit
-> `Commit(request, commitCert) -> (request, commitCert)`
 
-This stage ensures state consistency among honest nodes even if a Byzantine node selectively sends signatures that contribute to a CC. In this stage, a node combines $f+1$ valid signatures acquired in the Vote stage with the `Request` to form a CC, and then propagates this CC via Type 2 Broadcast. A CC corresponding to a given `Request` is sent only once. That is, as stated earlier, even if the constituent signatures differ, CCs with the same `Request` are considered identical; as long as all contributing signatures are valid, a CC with valid signatures is shared only once. Upon securing a valid CC in this stage, every node records it, applies it to its SM, and increments its Sequence by one. Honest nodes that receive this report the result to the Client and terminate consensus.
+> Commit(request, commitCert) -> (request, commitCert)
+
+This phase is intended to establish consistent states among honest nodes when a Byzantine node sends only some of the signatures contributing to its CC. In this phase, a CC is formed by combining the Request with f+1 honest signatures obtained in the Vote phase. The CC is then propagated using Type 2 propagation. A CC corresponding to a particular Request is sent only once. That is, as specified above, even if the signatures are not identical, they are regarded as the same CC if the Request matches; and even if the nodes contributing to the CC differ, a CC containing only honest signatures is shared only once. Every node records the CC when it obtains an honest CC in this phase, applies it to the SM, and increments Sequence by one. An honest node that receives it reports this to the Client and terminates consensus.
 
 ### Phase Transition
-This is executed locally: upon receiving $f+1$ responses supporting the same value, a node transitions to the next phase. For requests corresponding to a previous phase, the node's response does not change and it resends the value it previously responded with. For requests corresponding to a future phase relative to the node's current phase, the node returns a `retry` response. This does not constitute any claim/vote, and an honest node receiving this response handles retransmission according to the implementation's policy.
+This is executed locally. When f+1 responses supporting the same response are received, the node moves to the next phase. Requests for previous phases are not changed; the node sends the value it previously responded with, while requests for future phases beyond its current phase receive a retry response. This does not constitute a claim of any kind, and an honest node receiving this response handles the subsequent retry according to the implementation policy.
 
 ### Sequence Rules
-Sequences are primarily compared by numerical order; however, multiple consensus instances may correspond to the same Sequence in this protocol, which is intentional. According to the protocol assumptions, consensus does not always reflect the order of client requests—specifically, this applies only to requests submitted concurrently before a consensus instance completes. Nevertheless, since consensus must guarantee Agreement, ordering is determined by hashing `ProposeId` and comparing the hash values. A Proposal's Sequence may be lower than the current Sequence. In this case, based on the node's Sequence prior to the start of consensus, if the request's Sequence falls within the current Sequence $\pm 1$ according to the lemma below, it is treated as valid. By the lemma below, an honest proposal's Sequence cannot exceed the current Sequence (beyond this bound). When incrementing the Sequence, if two or more consensus instances share the same Sequence, the Sequence is incremented only once.
+Sequence is basically compared by magnitude, but under the protocol, multiple consensus instances may correspond to the same sequence, and this is intentional. Under the protocol assumptions, consensus does not always reflect the order of client requests; the precise condition here is that the requests are concurrent with one another, before any of the consensus instances have completed. Nevertheless, since consensus must guarantee Agreement, the ProposeId is hashed and compared by magnitude to determine the order. A CC for the same Sequence can increase Sequence at most once.
 
-### Validation
-When a node receives a Proposal, it performs Validation on it. Validation includes verifying the `ProposeId` hash, verifying the Phase, verifying signatures, and executing any additionally specified checks. Because Validation is a no-op action, all honest nodes always obtain the same result. Hash collisions and ID collisions are assumed not to occur.
+### Validity Verification
+When a node receives a Proposal, it performs Validity verification on it. Validity verification includes ProposeId hash verification, Phase verification, signature verification, and so on. Additional checks are also performed where specified. Validation is a No-op Action, so honest nodes always obtain the same result. Hash collisions and ID collisions are not assumed.
 
 ### ProposeId and RequestId
-One `ProposeId` corresponds to only one `Request`. According to the earlier definition of `ProposeId`, it is the hash of the Request, SignatureId, and RequestId, so its correctness is verified during Validation. `RequestId` is a mechanism to allow cases where the same request must be issued twice at the implementation level. Exceptions such as repeatedly sending the same request while changing only the `RequestId`, or DDoS attacks, are not considered Byzantine actions within the consensus protocol; countermeasures against them are left to rate-limiting at the implementation layer.
+One ProposeId corresponds to exactly one Request. According to the definition of ProposeId above, it is the hash of the proposal fields, excluding itself; therefore, at the time of Validity calculation, the node checks whether this is correct. RequestId is a means of allowing the same request to be made twice when necessary at the implementation level, for the sake of idempotency. Repeatedly submitting the same request while changing only RequestId, as well as exceptions such as DDOS, are not considered Byzantine Actions by the consensus protocol; countermeasures for these require restrictions at the Impl level.
 
 ## Demonstration
 
 ### Assumptions
-This section specifies the assumptions required to prove the Liveness and Safety of the protocol, along with the properties to be guaranteed. This protocol guarantees Liveness and Safety, whose mathematical properties are as follows:
+This section specifies the assumptions required to prove the Liveness and Safety of the protocol, as well as what it guarantees. This protocol guarantees Liveness, Agreement, and Validity, and their mathematical properties are as follows.
 
 | | |
 |---|---|
 | Network | Synchronous |
-| Cryptography | Digital Signature |
-| Nodes | $2f+2$ (minimal) |
-| Quorum | $f+1$ |
+| Crytography | Digital Signature |
+| Nodes | 2f+2 (minimal) |
+| Quorum | f+1 |
 | Byzantine Node Actions | Collusion, Equivocation, Silent, Crash |
 | Byzantine Client Actions | Collusion, Replay, Malformed Request |
 
-- **Liveness**
+- Liveness
 
-  $\forall i \in H, \forall r \in R_{valid} : Propose(r) \Rightarrow \Diamond Decided_i(r) $
+    $\forall i \in H, \forall r \in R_{valid} : Request(r) \Rightarrow \Diamond Decided_i(r)$
 
-- **Safety**
+- Agreement
 
-  $\forall i, j \in H, \forall r \in R_{valid} : Decision_i(r) = Decision_j(r)$
+    $\forall i, j \in H, \forall r \in R_{valid} : Decision_i(r) = Decision_j(r)$
 
-### Lemma A. Property of Type 2 Broadcast
-> $\forall i, j \in HonestNodes, \forall k \in AllNodes, \forall r \in Request : T2Broadcast_k(r) \land Observed_i(r) \Rightarrow Observed_j(r)$
+- Validity
 
-If any node $k$ performs a Type 2 Broadcast and at least one honest node observes it, then all honest nodes can observe that value.
+    $\forall i \in H, \forall r \in R_{valid} : Valid_i(r) \Rightarrow Decide_i(r)$
 
-**Proof:**  
-When an honest node verifies a value received via Type 2 Broadcast, by the protocol rules it performs a Type 1 Broadcast. By the definition of Type 1 Broadcast, the value is propagated to and becomes observable by all nodes. $\blacksquare$
+### Lemma A. Properties of Type 2 Propagation
+> $\forall i, j \in HonestNodes, \forall k \in All Nodes, \forall r \in Request : T2Broadcast_k(r) \land Observed_i(r) \Rightarrow Observed_j(r) $
 
-Through this, in the Prepare stage, if any node sends Prepare to at least one honest node, all honest nodes become aware of the request's existence; and in the Commit stage, if at least one honest node discovers the CC, all nodes will learn of this CC.
+If any node k performs Type 2 propagation, and at least one honest node observes it as a result, then all nodes can observe that value.
 
-### Lemma B. Proof of the $n > 2f + 1$ Lower Bound Under Current Protocol Rules
+Proof:  
+When an honest node confirms a value corresponding to Type 2 propagation, it performs Type 1 propagation according to the rules, and by the definition of Type 1 propagation, it is propagated to and can be observed by all nodes. $\blacksquare$
+
+
+Through this, if any node sends a Prepare to at least one honest node, all honest nodes can become aware of the existence of the request in the Prepare phase; and in the Commit phase, if at least one honest node discovers it, all nodes can become aware of that CC.
+
+### Lemma B. Proof of the Lower Bound $n>2f+1$ Under the Current Protocol Rules
 > $|N| > |Q| + |F|$
 
-The total number of nodes must always be strictly greater than the sum of the quorum size and the number of faulty nodes.
+The total number of nodes must always be greater than the quorum plus the number of nodes that may be faulty.
 
-**Proof:**  
-According to Lemma A, if any node propagates a value to at least one honest node via Type 2 Broadcast, it becomes observable by all nodes. Furthermore, to accept a value, a node requires supporting votes from at least $q = f + 1$ nodes excluding itself. If a Byzantine node forwards a request to only a single honest node, by the protocol rules, other honest nodes require assertions from at least $f + 1$ honest nodes (excluding themselves) to accept it. In addition, the number of nodes must be a natural number, and by the protocol rules, only one vote per node is recognized. Assuming the worst case in which Byzantine nodes make assertions opposing the honest nodes—that is, hindering honest nodes as much as possible—we have:
+Proof:  
+According to Lemma A, if any node propagates a value to at least one honest node through Type 2 propagation, all nodes can observe it. Furthermore, to accept a value, at least q=f+1 supporting votes from nodes other than oneself are required. If a Byzantine node passes a request to only one honest node, then, according to the protocol rules, the other honest nodes must have claims from at least f+1 nodes, excluding themselves, in order to accept it. Also, the number of nodes must be a natural number. Additionally, according to the protocol rules, only one vote per node is recognised. Assuming the worst case in which Byzantine nodes make claims contrary to honest nodes, that is, assuming they hinder honest nodes as much as possible,
 
 $$
 \begin{aligned}
 q &\leq n - f - 1 \\
-q + f + 1 &\leq n \\
 \therefore n &> q + f \\
 \iff n &> 2f + 1 \quad (\because n, q, f \in \mathbb{N})
 \end{aligned}
 $$
 
-Thus, the bound holds. Within the protocol, the Quorum is meaningfully used in Phase Transition, Prepare, Vote, Commit, and the CC Threshold count. The first four can be proven using the inequality above, and the last case holds since $q > f$ is always satisfied. $\blacksquare$
+the following holds. Within the protocol, the parts in which Quorum is meaningfully used are Phase Transition, Prepare, Vote, Commit, and the number of CC Thresholds. The former four can be proven using this, and the last case holds because $q > f$ always holds. $\blacksquare$
 
-Additionally, due to the property of Type 2 Broadcast, this protocol does not need to consider conventional quorum intersection.
+### Lemma C. Impossibility of Parallel Sequence Increments
+> $\forall s : end(C_s) < start(C_{s+1})$
 
-### Lemma C. Upper Bound on Time to Sequence Convergence
-> $\forall i, j \in H, \exists \tau \in [0, t + e] : Seq_i(\tau) = Seq_j(\tau)$
+A consensus that must precede another consensus is a necessary condition for the execution of that other consensus. In other words, consensus instances that increase Sequence cannot execute in parallel.
 
-All honest nodes converge to the same Sequence within the sum of the synchrony bound $t$ and the hardware error $e$.
+Proof:  
+Sequence increases after obtaining a CC, which is the end point of consensus, and by the protocol definition, only one request among the consensus instances with the same Sequence can increase Sequence. Suppose that $C_s$ and $C_{s+1}$ can execute in parallel. Then, $C_s$ must be confirmed before $C_{s+1}$ can reach consensus. Therefore, consensus is sequential and parallel consensus is impossible. $\blacksquare$
 
-**Proof:**  
-Let time $0$ be the moment the first honest node discovers and applies a Commit. According to the protocol rules, immediately after verifying and applying the value, this node transmits it to all other nodes, propagating it across the network. Under the synchrony assumption, delivery takes at most $t$. Given an error margin $e$ accounting for SM application, the elapsed time from when the earliest honest node applies the commit to its SM until the latest honest node applies it to its SM is at most $t + e$. $\blacksquare$
+### Lemma D. Sequence Agreement Among Honest Nodes After Prepare
+> $\text{After Prepare}, \forall i, j \in H : Seq(i) = Seq(j)$
 
-### Lemma D. Stability Proof for the Optimistic Sequence Range
-> $\forall i, j \in H, \forall r \in R_{valid} : ValidSeq_i(r) = ValidSeq_j(r)$
+After Prepare, the sequence observed by all honest nodes is consistent.
 
-All honest nodes make the same determination regarding the sequence validity of any honest request.
+Proof:  
+During Prepare, all nodes propagate their current state to one another. After that, if a CC with a higher Sequence than their own is discovered, they set their Sequence to that value. Let $n \in N$ be one of the nodes with the highest Sequence. If $n \in H$, all nodes learn the highest Sequence due to the properties of Type 1 propagation. If $n \in F$, n may behave silently or equivocate towards some nodes. To prevent agreement on the Sequence among all honest nodes, only $1 \leq i < |H|-|F|$ nodes would have to know the true maximum Sequence; however, in that case, at least one honest node is inevitably in the dark, and by Lemma A, the value is propagated to all nodes. Since honest nodes use only the highest Sequence among those shared during Prepare as the Sequence for that consensus instance, all honest nodes see the same maximum Sequence by the argument above, and therefore all nodes see the same maximum Sequence after Prepare. $\blacksquare$
 
-**Proof:**  
-According to the protocol, the sequence component of the `Valid` function and its evaluation can be defined as follows, where $r$ denotes the request's Sequence and $l$ denotes the local node's current Sequence:
+### Lemma E. Properties of Hash-Based ProposeID
+> $\forall i, j \in R_{valid} : ProposeId_i = Propose_j$
 
-$$
-ValidSeq(r, l) =
-\begin{cases}
-\text{true} & l - 1 \leq r \leq l + 1 \\
-\text{false} & \text{otherwise}
-\end{cases}
-$$
+Requests with the same ProposeId are all identical.
 
-This function determines a request $r$ to be valid if its Sequence lies between the Sequence at the time the Proposal was initially proposed and the Sequence observed after $t + e$ from the current time (the time by which the latest CC is received per Lemma C). To verify the Agreement property of this check, we summarize the basic properties and divide the analysis into cases.
+Proof:  
+The value of ProposeId is defined as the hash of the Proposal and RequestId for idempotency. By the properties of the hash, if the inputs differ, the output also differs; therefore, if ProposeId is the same, the Request is also the same. $\blacksquare$
 
-- **Basic Properties**
-  1. By Lemma C, a CC is always delivered within the synchrony bound $t$ plus error $e$, causing Sequences to converge.
-  2. Due to the Fetch stage, the past-bound error of a Request's Sequence is at most $t$.
-  3. The observation time difference between the first node to receive request $r$ and the last node to receive it is at most $3t$ ($Propose + Prepare$).
-  4. Because a Sequence can only increment again after a newly created request following the previous increment reaches consensus, Sequence-incrementing consensus instances cannot be processed in parallel. Consequently, a Sequence can increment only after at least one full consensus duration of $t + 2t + 2t + 2t = 7t$.
+### Theorem I. Agreement
+> $\forall i, j \in H, \forall r \in R_{valid} : Decision_i(r) = Decision_j(r)$
 
-1. **Case I: $R_{Seq} < local$**
+Proof:  
+Using Lemma A, if any value is Committed, it uses Type 2 propagation according to the protocol, so all nodes become aware of its existence. If the CC is Valid, it is accepted. The CC verification function consists only of the number of signatures and verification, and is a deterministic function; therefore, all honest nodes can produce the same result. $\blacksquare$
 
-   When the local Sequence is greater than the request's Sequence, the node is already aware of the Sequence increment at the current point in time. In the worst case for its reception time, the node may lag behind the first discovering node by at most $3t$ according to Property 3. To account for this, the local state up to $3t$ prior to initial discovery must be considered; however, by Property 4, Sequence-incrementing consensus instances cannot proceed in parallel. Therefore, in this case, the Sequence can differ by at most $-1$.
+### Theorem II. Liveness
+> $\forall i \in H, \forall r \in R_{valid} : Request(r) \Rightarrow \Diamond Decided_i(r)$
 
-2. **Case II: $R_{Seq} = local$**
+Proof:  
+When the Client performs Propose, all honest nodes become aware of it. By Lemma B, if f+2 or more nodes know the honest value, the protocol can move to the next phase. Prepare can proceed, and in the case of Vote, there are likewise f+2 honest nodes, and by Lemma D they claim the same Sequence. Therefore, by the phase rules, there are f+1 nodes with the same claim, allowing entry into the next phase. In the Commit phase, the next phase transition, and thus termination, is possible through simple Type 2 propagation. Furthermore, since all of this assumes synchrony, propagation occurs within a finite amount of time, and according to the phase rules, each node processes phases sequentially rather than in parallel. Therefore, when the Client performs Propose, all honest nodes become aware of it, can generate a CC for it, and can report it to the client. $\blacksquare$
+<!-- 
+### Theorem III. Validity
+> $\forall i \in H, \forall r \in R_{valid} : Valid_i(r) \Rightarrow Decide_i(r)$
 
-   This is the ideal case, and the request is accepted.
+Proof:  
+The Valid function, apart from Sequence verification, ...  -->
 
-3. **Case III: $R_{Seq} > local$**
-
-   When the request's Sequence is greater than the local Sequence, by Property 4, Sequence-incrementing consensus instances cannot proceed in parallel. By Lemma C, CC propagation and Sequence synchronization take at most $t + e$. Since incrementing the Sequence takes at least $7t$ by Property 4, and generally $e < 6t$, the Sequence can differ by at most $+1$.
-
-Therefore, by the cases above, the Sequence of any honest request lies within the current Sequence $\pm 1$. Accordingly, $ValidSeq(r, l)$ yields the same conclusion across all honest nodes for all honest requests. $\blacksquare$
 
 ## References
-- **Dolev-Strong:** Highlights the issue that the Dolev-Strong protocol, frequently used as a fallback, scales to nearly $O(n^3)$ in communication complexity.
-  - DOI: `10.1137/0212045`
-- **DLS Impossibility Theorem:** Establishes the impossibility results under the partial synchrony model.
-  - DOI: `10.1145/42282.42283`
-- **EPaxos:** Introduces the concept of leaderless consensus and critiques the bottleneck of centralized leaders.
-  - DOI: `10.1145/2517349.2517350`
-- **Leader Consensus Comparison:** Provides supporting evidence regarding leader availability bottlenecks.
-  - DOI: `10.5281/zenodo.24422667`
+- Dolev-Strong: A problem with the existing Dolev-Strong Protocol, which is often used as a fallback, is that its observed values increase to approximately $O(n^3)$.
+    * DOI: 10.1137/0212045
+- DLS Impossibility Theorem: Specifies the impossibility under the Partial Synchrony assumption.
+    * DOI: 10.1145/42282.42283
+- EPaxos: The idea of Leaderless consensus and criticism of the bottleneck caused by a centralised leader.
+    * DOI: 10.1145/2517349.2517350
+- Leader Consensus Comparison: Evidence for the availability bottleneck of leaders.
+    * DOI: 10.5281/zenodo.24422667
