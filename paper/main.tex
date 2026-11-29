@@ -1,0 +1,45 @@
+% ACM Standard Format
+% Compile with: pdflatex main && bibtex main && pdflatex main && pdflatex main
+\documentclass[sigconf, nonacm]{acmart}
+
+% --- Metadata ---
+\settopmatter{printacmref=false}   % no ACM reference footer (pre-submission)
+\settopmatter{printfolios=true}    % page number on every page (acmart suppresses folios for sigconf)
+\renewcommand\footnotetextcopyrightpermission[1]{}  % no copyright block
+\pagestyle{plain}                  % page numbers for review
+\raggedbottom                      % avoid stretched inter-paragraph glue in two-column layout
+
+% --- Packages ---
+\usepackage{amsmath}
+\usepackage{array}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{hyperref}
+
+% --- Title and authors ---
+\title{Salix: Leaderless Byzantine Consensus Without Fallack Machanisms under Reduced Quorum Requirements}
+\subtitle{A Leaderless Byzantine Consensus Protocol Achieving Reduced Quorum Requirements and Eliminating Dolev–Strong-Style Fallback Mechanisms through Hash-Based Weak Ordering, Synchronous Communication, and Digital Signatures.}
+
+\author{Sephy Ryu}
+\affiliation{%
+  \institution{Independent Researcher}
+  \country{South Korea}
+}
+
+% --- Keywords ---
+\keywords{Byzantine Fault Tolerance, Byzantine Consensus, Leaderless Consensus, Reduced Quorum, Quorum-Based Consensus, Fallback-Free Consensus, Synchronous Communication, Digital Signatures, Hash-Based Ordering}
+
+\begin{document}
+
+% --- Abstract (acmart requires this before \maketitle) ---
+\input{sections/00-abstract}
+
+\maketitle
+
+% --- Main content ---
+
+
+\bibliographystyle{ACM-Reference-Format}
+\bibliography{references}
+
+\end{document}

@@ -1,3 +1,13 @@
 .idea/
+.vscode/
+
 README.kr.pdf
 README.pdf
+
+paper/main.aux
+paper/main.fdb_latexmk
+paper/main.fls
+paper/main.log
+paper/main.out
+paper/main.synctex.gz
+paper/main.pdf
