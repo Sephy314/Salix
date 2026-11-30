@@ -2,76 +2,60 @@
 
 > A Leaderless Byzantine Consensus Protocol Achieving Reduced Quorum Requirements and Eliminating Dolev–Strong-Style Fallback Mechanisms through Hash-Based Weak Ordering, Synchronous Communication, and Digital Signatures.
 
-<div style="text-align: center;">
-<a href="https://github.com/Sephy314/Salix/blob/main/spec/protocol_spec.md">Spec</a> | <a href="https://github.com/Sephy314/Salix/blob/main/paper">Paper</a> | <a href="https://github.com/Sephy314/Salix/blob/main/lab/tla+">TLA+</a> | <a href="https://github.com/Sephy314/Salix/blob/main/lab/implemention">Implementation</a> | <a href="https://github.com/Sephy314/Salix/blob/main/README.kr.md">Korean</a>
-</div>
-
 ## What is Salix?
 
-Salix is a Byzantine Fault Tolerant (BFT) consensus protocol designed to tolerate a higher proportion of Byzantine nodes than the conventional \(n \geq 3f+1\) bound under the Oral Messages model, operating instead under the requirement \(n > 2f+1\).
+Salix is a consensus protocol that provides Byzantine Fault Tolerance (BFT) and supports a higher fault-node tolerance ratio than the lower bound of \(n \geq 3f+1\) under the Oral Communication assumption, achieving \(n > 2f+1\).
 
-By eliminating the centralised leader, Salix addresses availability gaps associated with leader failures and view changes. It also eliminates the need for Dolev–Strong-style fallback mechanisms commonly used in protocols with high Byzantine fault tolerance requirements, aiming to achieve lower worst-case communication complexity.
+By eliminating the centralised Leader, it addresses availability gaps arising during View Changes. Furthermore, through a design that does not require Dolev–Strong, a common Fallback protocol used to guarantee high fault-node tolerance, it achieves low communication complexity even in the worst case.
 
-Salix achieves distributed consensus through synchronous communication, digital signatures, and a weak ordering guarantee for client requests.
+To accomplish this, Salix implements distributed consensus using synchronous communication assumptions, digital signatures, and weak client request ordering guarantees.
 
 ## The Motivation of the Research
 
-We observed numerous BFT consensus protocols that support a high Byzantine fault ratio relative to the total number of nodes, as well as protocols that adopt a Leaderless architecture. However, protocols combining both properties remain relatively uncommon.
+We have observed numerous BFT consensus protocols that tolerate high Byzantine Fault ratios relative to the total number of nodes, as well as BFT protocols that support Leaderless designs.
 
-Among existing approaches, many rely on Dolev–Strong-based fallback mechanisms, which can introduce high communication complexity. Furthermore, implementing ordering mechanisms in such protocols can be considerably complicated.
+However, protocols that support both properties simultaneously are rare. Even when such protocols exist, most tend to employ Dolev–Strong Protocol-based Fallback mechanisms, which often incur high communication complexity in addition to message complexity. Their Ordering implementations are also frequently highly complicated.
 
-Protocols that simultaneously address all these concerns appear to be limited. We therefore initiated this research to investigate and address these challenges.
+Protocols satisfying all these requirements either did not exist or were extremely rare. We therefore initiated this research to address this problem.
 
 ## How Did We Achieve the Goal?
 
-We adopted a synchronous communication model, placing the constraints associated with the DLS partial synchrony setting outside the scope of our design.
+We adopted synchronous communication assumptions, placing our design outside the scope of the impossibility results established by DLS. We also circumvented the lower bound on Oral Message Quorums through digital signatures and mutual message propagation.
 
-Through digital signatures and inter-node propagation mechanisms, we established quorum requirements that differ from those of the conventional Oral Messages model.
+Additionally, we used Hashes as consensus identifiers to reduce the scope of Equivocation attacks. By exploiting the characteristics of the second type of propagation defined in the protocol, we also minimised the scope of silent attacks.
 
-Additionally, we use hashes as consensus identifiers to constrain the scope of equivocation attacks. The properties of our protocol's Type 2 propagation mechanism further minimise the impact of silent Byzantine behaviour.
-
-By eliminating the intermediary commonly used in conventional consensus protocols, Salix achieves a fully Leaderless architecture and removes the availability issues associated with failures of a centralised intermediary.
+We eliminated the intermediary commonly employed in existing consensus protocols, achieving a fully Leaderless design. This also removes availability issues caused by intermediary failures.
 
 ## Protocol Properties
 
-Salix assumes synchronous communication and digital signatures.
+Salix assumes Synchronous Communication and Digital Signatures.
 
-The quorum size must exceed the number of Byzantine nodes:
+The Quorum is assumed to be greater than the number of faulty nodes ($q = f + 1$), and the total number of nodes is assumed to exceed the sum of the Quorum and the number of faulty nodes ($n > 2f + 1$).
 
-\[
-q=f+1
-\]
+Hash Collisions are not assumed, and Fail-Recovery is not provided. However, provided that safety is maintained through the existence of a CC, Fail-Recovery can be implemented at the implementation level.
 
-The total number of nodes must exceed the sum of the quorum size and the number of Byzantine nodes:
+The protocol supports Total Ordering between nodes, but does not guarantee that client requests are always processed in their original order.
 
-\[
-n>2f+1
-\]
+Since consensus instances involving increasing Sequences are executed serially, discrepancies in client request ordering may occur for a duration equivalent to the execution time of a single consensus instance.
 
-Cryptographic hash collisions are assumed to be computationally infeasible.
-
-The protocol does not provide a native fail-recovery mechanism. However, implementations may provide recovery mechanisms using existing Commit Certificates (CCs), provided that the required safety conditions are maintained.
-
-Salix guarantees Total Ordering among nodes, but does not guarantee that client requests are committed in their original submission order.
-
-Since consensus instances that advance the Sequence are executed serially, the ordering of client requests may deviate by up to the execution time of a consensus instance. Nevertheless, all honest nodes maintain consistent ordering of committed requests. This constitutes the weak ordering guarantee discussed in this research.
+Nevertheless, as previously mentioned, ordering between nodes remains consistent. This is what we refer to as weak ordering preservation in the context of this paper.
 
 ## Milestone
 
-Our target is to complete the paper by the end of 2026, or no later than March 2027.
+Our goal is to complete the paper by the end of 2026, if possible, or by March 2027 at the latest.
 
-**1 December 2026:** The README was comprehensively revised. Most proofs within the protocol specification, excluding Validity, are nearing completion. The paper's initial structure has also been established, and TLA+ formalisation of the supporting lemmas is currently underway.
+**1 December 2026.** The README has been comprehensively revised. Proofs within the protocol specification are nearly complete, with the exception of Validity. We have also established the initial structure of the paper and are currently working on TLA+ specifications for the auxiliary lemmas.
 
 ## References
 
-- **Dolev–Strong:** Motivates the investigation of the communication complexity associated with Dolev–Strong-style fallback mechanisms, particularly the potential growth of communication overhead towards \(O(n^3)\) in certain implementations.
+- **Dolev–Strong:** Identifies the communication complexity of the existing Dolev–Strong Protocol, frequently used as a Fallback mechanism, as a concern due to its observed growth approaching $O(n^3)$.
   - DOI: 10.1137/0212045
 
-- **DLS (Dwork–Lynch–Stockmeyer):** Establishes the theoretical foundations of partial synchrony and consensus under partially synchronous communication models.
+- **DLS Impossibility Theorem:** Establishes the impossibility result under partially synchronous assumptions.
   - DOI: 10.1145/42282.42283
 
-- **EPaxos:** Provides a reference for Leaderless consensus design and discusses the performance bottlenecks associated with centralised leadership.
+- **EPaxos:** Provides inspiration for Leaderless consensus and discusses the bottleneck introduced by centralised Leaders.
   - DOI: 10.1145/2517349.2517350
 
-- **Leader Consensus Comparison:** Provides empirical context for availability bottlenecks associated with leader-based consensus architectures.
+- **Leader Consensus Comparison:** Provides supporting evidence for the availability bottleneck associated with Leaders.
   - DOI: 10.5281/zenodo.24422667
