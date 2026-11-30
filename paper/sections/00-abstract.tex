@@ -1,4 +1,7 @@
 \begin{abstract}
-    We simultaneously achieved a quorum requirement of \(n > 2f + 1\), leaderless Byzantine fault tolerance, and reduced quorum requirements by guaranteeing weak ordering under synchronous communication assumptions and using digital signatures.
+    To address the quorum requirements, leader-centric architecture, and complexity of fallback mechanisms inherent in existing Byzantine Fault Tolerant (BFT) consensus protocols, this paper proposes Salix, a novel consensus protocol that leverages synchronous communication, digital signatures, and weak client request ordering guarantees.
 
+    Salix aims to achieve Byzantine fault-tolerant safety under the node-count condition \(n > 2f + 1\), while adopting a leaderless architecture that enables consensus without a centralised leader. Furthermore, it eliminates Dolev–Strong-style fallback mechanisms and aims to achieve consensus within an explicitly bounded constant number of communication rounds.
+
+    This paper presents the detailed specification of the proposed protocol and mathematically verifies its three fundamental consensus properties: Agreement, Liveness, and Validity. Furthermore, we benchmark Salix to analyse the performance trade-offs associated with its leaderless architecture and experimentally evaluate the benefits of eliminating complex fallback mechanisms.
 \end{abstract}

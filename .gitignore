@@ -11,3 +11,6 @@ paper/main.log
 paper/main.out
 paper/main.synctex.gz
 paper/main.pdf
+
+lab/tla+/*/*.out
+lab/tla+/*/states
