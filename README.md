@@ -3,7 +3,7 @@
 > A Leaderless Byzantine Consensus Protocol Achieving Reduced Quorum Requirements and Eliminating Dolev–Strong-Style Fallback Mechanisms through Hash-Based Weak Ordering, Synchronous Communication, and Digital Signatures.
 
 <div style="text-align: center;">
-<a href="https://github.com/Sephy314/Salix/blob/main/spec/protocol_spec.md">Spec</a> | <a href="https://github.com/Sephy314/Salix/blob/main/paper">Paper</a> | <a href="https://github.com/Sephy314/Salix/blob/main/lab/tla+">TLA+</a> | <a href="https://github.com/Sephy314/Salix/blob/main/lab/implemention">Implementation</a>
+<a href="https://github.com/Sephy314/Salix/blob/main/spec/protocol_spec.md">Spec</a> | <a href="https://github.com/Sephy314/Salix/blob/main/paper">Paper</a> | <a href="https://github.com/Sephy314/Salix/blob/main/lab/tla+">TLA+</a> | <a href="https://github.com/Sephy314/Salix/blob/main/lab/implemention">Implementation</a> | <a href="https://github.com/Sephy314/Salix/blob/main/README.kr.md">Korean</a>
 </div>
 
 ## What is Salix?
