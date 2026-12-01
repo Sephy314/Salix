@@ -2,9 +2,13 @@
 
 > A Leaderless Byzantine Consensus Protocol Achieving Reduced Quorum Requirements and Eliminating Dolev–Strong-Style Fallback Mechanisms through Hash-Based Weak Ordering, Synchronous Communication, and Digital Signatures.
 
+<div style="text-align: center;">
+<a href="https://github.com/Sephy314/Salix/blob/main/spec/protocol_spec.md">Spec</a> | <a href="https://github.com/Sephy314/Salix/blob/main/paper">Paper</a> | <a href="https://github.com/Sephy314/Salix/blob/main/lab/tla+">TLA+</a> | <a href="https://github.com/Sephy314/Salix/blob/main/lab/implemention">Implementation</a> | <a href="https://github.com/Sephy314/Salix/blob/main/README.kr.md">Korean</a>
+</div>
+
 ## What is Salix?
 
-Salix is a consensus protocol that provides Byzantine Fault Tolerance (BFT) and supports a higher fault-node tolerance ratio than the lower bound of \(n \geq 3f+1\) under the Oral Communication assumption, achieving \(n > 2f+1\).
+Salix is a consensus protocol that provides Byzantine Fault Tolerance (BFT) and supports a higher fault-node tolerance ratio than the lower bound of $n \geq 3f+1$ under the Oral Communication assumption, achieving $n > 2f+1$.
 
 By eliminating the centralised Leader, it addresses availability gaps arising during View Changes. Furthermore, through a design that does not require Dolev–Strong, a common Fallback protocol used to guarantee high fault-node tolerance, it achieves low communication complexity even in the worst case.
 
