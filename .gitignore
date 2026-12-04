@@ -1,5 +1,8 @@
 .idea/
 .vscode/
+lab/implemention/cluster.json
+lab/implemention/cluster.secrets/
+lab/implemention/.env
 
 README.kr.pdf
 README.pdf

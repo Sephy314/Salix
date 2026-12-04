@@ -1,0 +1,126 @@
+services:
+  keygen:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    volumes:
+      - salix-config:/etc/salix
+      - node-0-secret:/run/salix-secrets/node-0
+      - node-1-secret:/run/salix-secrets/node-1
+      - node-2-secret:/run/salix-secrets/node-2
+      - node-3-secret:/run/salix-secrets/node-3
+      - client-secret:/run/salix-secrets/client
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >-
+        /usr/local/bin/salix-docker keygen -nodes 4 -f 1 -client e2e-client
+        -out /etc/salix/cluster.json -secrets-dir /run/salix-secrets
+    restart: "no"
+
+  node-0:
+    build: .
+    command: ["node", "-id", "node-0", "-config", "/etc/salix/cluster.json", "-key", "/run/salix-secrets/node-0/node.key", "-listen", ":9000"]
+    environment:
+      SALIX_STATUS_ADDR: ":8080"
+    volumes:
+      - salix-config:/etc/salix:ro
+      - node-0-secret:/run/salix-secrets/node-0:ro
+    depends_on:
+      keygen:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/salix-docker", "healthcheck", "-address", "127.0.0.1:9000"]
+      interval: 1s
+      timeout: 1s
+      retries: 30
+      start_period: 1s
+
+  node-1:
+    build: .
+    command: ["node", "-id", "node-1", "-config", "/etc/salix/cluster.json", "-key", "/run/salix-secrets/node-1/node.key", "-listen", ":9000"]
+    environment:
+      SALIX_STATUS_ADDR: ":8080"
+    volumes:
+      - salix-config:/etc/salix:ro
+      - node-1-secret:/run/salix-secrets/node-1:ro
+    depends_on:
+      keygen:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/salix-docker", "healthcheck", "-address", "127.0.0.1:9000"]
+      interval: 1s
+      timeout: 1s
+      retries: 30
+      start_period: 1s
+
+  node-2:
+    build: .
+    command: ["node", "-id", "node-2", "-config", "/etc/salix/cluster.json", "-key", "/run/salix-secrets/node-2/node.key", "-listen", ":9000"]
+    environment:
+      SALIX_STATUS_ADDR: ":8080"
+    volumes:
+      - salix-config:/etc/salix:ro
+      - node-2-secret:/run/salix-secrets/node-2:ro
+    depends_on:
+      keygen:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/salix-docker", "healthcheck", "-address", "127.0.0.1:9000"]
+      interval: 1s
+      timeout: 1s
+      retries: 30
+      start_period: 1s
+
+  node-3:
+    build: .
+    command: ["node", "-id", "node-3", "-config", "/etc/salix/cluster.json", "-key", "/run/salix-secrets/node-3/node.key", "-listen", ":9000"]
+    environment:
+      SALIX_STATUS_ADDR: ":8080"
+    volumes:
+      - salix-config:/etc/salix:ro
+      - node-3-secret:/run/salix-secrets/node-3:ro
+    depends_on:
+      keygen:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/salix-docker", "healthcheck", "-address", "127.0.0.1:9000"]
+      interval: 1s
+      timeout: 1s
+      retries: 30
+      start_period: 1s
+
+  e2e-propose:
+    build: .
+    profiles: ["manual"]
+    command: ["e2e", "-config", "/etc/salix/cluster.json", "-client", "e2e-client", "-request-id", "compose-manual-request", "-status-url", "http://{node}:8080", "-timeout", "45s"]
+    environment:
+      SALIX_CLIENT_KEY_FILE: "/run/salix-secrets/client/client.key"
+    volumes:
+      - salix-config:/etc/salix:ro
+      - client-secret:/run/salix-secrets/client:ro
+    depends_on:
+      node-0:
+        condition: service_healthy
+      node-1:
+        condition: service_healthy
+      node-2:
+        condition: service_healthy
+      node-3:
+        condition: service_healthy
+    restart: "no"
+
+  e2e-status:
+    build: .
+    profiles: ["manual"]
+    command: ["status", "-config", "/etc/salix/cluster.json", "-propose-id", "${PROPOSE_ID:-}", "-status-url", "http://{node}:8080", "-timeout", "45s"]
+    volumes:
+      - salix-config:/etc/salix:ro
+    restart: "no"
+
+volumes:
+  salix-config:
+  node-0-secret:
+  node-1-secret:
+  node-2-secret:
+  node-3-secret:
+  client-secret:

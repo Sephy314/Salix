@@ -1,0 +1,5 @@
+FROM golang:1.23-alpine
+WORKDIR /src
+COPY go.mod ./
+COPY . .
+CMD ["go", "test", "-count=1", "-v", "./cmd/salix-docker"]

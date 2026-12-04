@@ -1,0 +1,24 @@
+services:
+  e2e-test:
+    build:
+      context: .
+      dockerfile: Dockerfile.e2e
+    command: ["go", "test", "-count=1", "-v", "./cmd/salix-docker"]
+    environment:
+      SALIX_DOCKER_E2E: "1"
+      SALIX_E2E_CONFIG: "/etc/salix/cluster.json"
+      SALIX_E2E_CLIENT_ID: "e2e-client"
+      SALIX_CLIENT_KEY_FILE: "/run/salix-secrets/client/client.key"
+    volumes:
+      - salix-config:/etc/salix:ro
+      - client-secret:/run/salix-secrets/client:ro
+    depends_on:
+      node-0:
+        condition: service_healthy
+      node-1:
+        condition: service_healthy
+      node-2:
+        condition: service_healthy
+      node-3:
+        condition: service_healthy
+    restart: "no"

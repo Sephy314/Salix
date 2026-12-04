@@ -1,0 +1,7 @@
+.git
+.gitignore
+cluster.json
+*.out
+*.test
+coverage*
+tmp/

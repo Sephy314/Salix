@@ -1,0 +1,3 @@
+cluster.json
+cluster.secrets/
+*.key
