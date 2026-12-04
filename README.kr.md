@@ -25,6 +25,8 @@ Synchronous Communication과 Digital Signature을 가정한다. Quorum은 폴트
 
 
 ## References
+- Byzantine Generals Problem : 비잔틴 폴트의 시초
+    * DOI : 10.1145/357172.357176
 - Dolev-Strong : Fallback으로 자주 쓰이는 기존 Dolev-Strong Protocol의 관측값이 거의 $O(n^3)$꼴로 늘어나는것을 문제
     * DOI: 10.1137/0212045
 - DLS Impossible Theorem : 부분 동기식 가정의 불가 명시
